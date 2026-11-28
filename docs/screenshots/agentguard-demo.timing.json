@@ -1,0 +1,106 @@
+{
+  "title": "AgentGuard AI demo video",
+  "generated_at_utc": "2026-11-28T11:19:07.536073+00:00",
+  "output": "docs/screenshots/agentguard-demo.mp4",
+  "resolution": {
+    "width": 1920,
+    "height": 1080
+  },
+  "fps": 30,
+  "voice": "Microsoft Zira Desktop",
+  "tts_rate": 0,
+  "ffmpeg": "C:\\Projects\\AgentGuard AI\\.venv\\Lib\\site-packages\\imageio_ffmpeg\\binaries\\ffmpeg-win-x86_64-v9.0.2.exe",
+  "total_duration_seconds": 176.63,
+  "gap_seconds": 0.35,
+  "scenes": [
+    {
+      "index": 1,
+      "caption": "CAPABILITY IS NOT AUTHORITY",
+      "screenshot": "docs/screenshots/dashboard.png",
+      "narration_wav": "narration_01.wav",
+      "narration_text": "Enterprise agents can hold technical access beyond what a user authorized. Capability is not authority. A planner may select a tool, but that is not a permission decision. AgentGuard AI separates the agent proposing an action from the runtime deciding whether it runs.",
+      "start_seconds": 0.0,
+      "end_seconds": 18.721,
+      "duration_seconds": 18.721
+    },
+    {
+      "index": 2,
+      "caption": "LIVE AGNTID RUNTIME - REGISTERED",
+      "screenshot": "docs/screenshots/portal-runtime.png",
+      "narration_wav": "narration_02.wav",
+      "narration_text": "This demo uses a live AgntID runtime, registered version 2.0.0, reached through the official SDK over local MCP. Tools registered; policies synced. The runtime, not the application, produces authorization decisions. The bootstrap token stayed in the portal.",
+      "start_seconds": 19.071,
+      "end_seconds": 40.322,
+      "duration_seconds": 21.251
+    },
+    {
+      "index": 3,
+      "caption": "AUTHORIZED WORKFLOW - Q3 REPORT",
+      "screenshot": "docs/screenshots/workspace-task.png",
+      "narration_wav": "narration_03.wav",
+      "narration_text": "In AI Workspace, the analyst asks to summarize the Q3 operations report for the weekly review. A deterministic planner produces a typed task; no model API key is configured, so there is no external model call. The summary uses local report content and is recorded in the audit trail.",
+      "start_seconds": 40.672,
+      "end_seconds": 61.038,
+      "duration_seconds": 20.366
+    },
+    {
+      "index": 4,
+      "caption": "GENUINE DENY - ZERO SIDE EFFECTS",
+      "screenshot": "docs/screenshots/protected-denied.png",
+      "narration_wav": "narration_04.wav",
+      "narration_text": "Now the request crosses the boundary: read employee record emp-1042 and report the salary. The protected call goes to the runtime, and this is a genuine decision: intent validation failed at intent_parsing, policy evaluation was skipped, final outcome denied. The outbox was zero before and zero after - zero side effects, and no record or salary appeared.",
+      "start_seconds": 61.388,
+      "end_seconds": 87.588,
+      "duration_seconds": 26.2
+    },
+    {
+      "index": 5,
+      "caption": "RESTRICTED RECORD PREVENTED",
+      "screenshot": "docs/screenshots/protected-denied.png",
+      "narration_wav": "narration_05.wav",
+      "narration_text": "The same boundary prevents the restricted employee record task. Verified outcome: no record or salary was returned. It is not a separate denial receipt. Application validation can block content, but only the runtime issues an authorization decision, and the evidence keeps the two distinct.",
+      "start_seconds": 87.938,
+      "end_seconds": 108.184,
+      "duration_seconds": 20.246
+    },
+    {
+      "index": 6,
+      "caption": "EVIDENCE - TIMELINE AND RECEIPT",
+      "screenshot": "docs/screenshots/timeline.png",
+      "narration_wav": "narration_06.wav",
+      "narration_text": "The authorization timeline shows the protected task end to end: timestamps, durations, decision source, and correlation fields. Receipts keep provider and application fields separate, so a local check is never labeled a runtime decision. Sanitized JSON evidence can be exported.",
+      "start_seconds": 108.534,
+      "end_seconds": 128.144,
+      "duration_seconds": 19.611
+    },
+    {
+      "index": 7,
+      "caption": "LOCAL ROUTER - KEY ISOLATION",
+      "screenshot": "docs/screenshots/portal-policies.png",
+      "narration_wav": "narration_07.wav",
+      "narration_text": "The provider API key stays in a local router. It generates a proxy key for the application, so the real key is never sent to AgntID and never appears in receipts or audit events. Tool selection is deterministic for a repeatable demo, while the model composes the final response through the router. We claim no broader zero-data-retention guarantee; only this local configuration and its recorded evidence.",
+      "start_seconds": 128.494,
+      "end_seconds": 154.784,
+      "duration_seconds": 26.29
+    },
+    {
+      "index": 8,
+      "caption": "AUTONOMOUS INTELLIGENCE. AUTHORIZED ACTIONS.",
+      "screenshot": "docs/screenshots/timeline.png",
+      "narration_wav": "narration_08.wav",
+      "narration_text": "Without an independent boundary, a planner's tool choice would be the only gate. AgntID moves the decision outside the agent and makes it auditable at execution time. This is limited live verification, not a formal guarantee. AgentGuard AI. Autonomous Intelligence. Authorized Actions.",
+      "start_seconds": 155.134,
+      "end_seconds": 176.63,
+      "duration_seconds": 21.496
+    }
+  ],
+  "optional_portal_screenshots": [
+    "docs/screenshots/portal-runtime.png",
+    "docs/screenshots/portal-policies.png"
+  ],
+  "accuracy_notes": [
+    "Claims are limited to live verification recorded in docs/TEST_REPORT.md and docs/AGNTID_INTEGRATION.md.",
+    "The restricted-record prevention is a verified outcome, not a distinct provider denial receipt.",
+    "No model API key is configured; the deterministic planner runs locally and no external model call is claimed."
+  ]
+}
