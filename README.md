@@ -58,6 +58,13 @@ The protected MCP tool server runs separately and must be registered with the Ag
 uvicorn app.mcp_server:mcp --app-dir apps/api --factory --host 127.0.0.1 --port 8001
 ```
 
+## Screenshots
+
+- [Overview dashboard](docs/screenshots/dashboard.png)
+- [AI workspace with a completed task](docs/screenshots/workspace-task.png)
+- [Protected operation fail-closed receipt](docs/screenshots/protected-denied.png)
+- [Authorization timeline](docs/screenshots/timeline.png)
+
 ## Demonstration
 
 Seven pages: overview, AI workspace, authorization timeline, permissions and tools, security lab, audit explorer, settings. The lab provides four reproducible scenarios and a workspace reset. See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).

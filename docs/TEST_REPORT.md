@@ -14,6 +14,8 @@ Environment: Windows 11, Python 3.13 venv, Node 24.20.0, Next.js 16.4.6, agntid-
 
 Unit tests cover typed validation, unknown-tool rejection, restricted-data exclusion, confidential report exclusion, draft versus send, synthetic deletion, denied side effects, unavailable provider fail-closed behavior, audit completeness, export redaction and dashboard aggregation.
 
+Live browser smoke: overview, AI workspace task execution, protected fail-closed receipt and authorization timeline were rendered in a real browser and captured in `docs/screenshots/`. Both local servers were stopped after verification.
+
 Real AgntID observations: **none**. No provider decision was available, so none is claimed.
 
 Simulated demonstration tests: the isolated outage endpoint and mocked enforcement tests are labelled as simulations and never presented as provider decisions.
