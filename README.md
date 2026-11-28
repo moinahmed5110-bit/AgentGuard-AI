@@ -52,10 +52,10 @@ cd apps/web && npm install --include=dev && npm run dev
 
 Open `http://localhost:3000`. API docs: `http://localhost:8000/docs`.
 
-The protected MCP tool server runs separately and must be registered with the AgntID runtime:
+The protected MCP tool server runs separately and must be registered with the AgntID runtime. From `apps/api` with the virtual environment active:
 
 ```bash
-uvicorn app.mcp_server:mcp --app-dir apps/api --factory --host 127.0.0.1 --port 8001
+python -m app.mcp_server
 ```
 
 ## Screenshots
