@@ -36,7 +36,8 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/SECURITY_MODEL.md](
 
 - Backend: Python 3.13, FastAPI, Pydantic, SQLite, pytest, Ruff, official `agntid-sdk`
 - Frontend: Next.js 16 App Router, TypeScript strict, Tailwind 4, Lucide
-- LLM: deterministic structured planner by default; optional OpenAI-compatible provider via environment variables
+- LLM: deterministic planner for repeatable tool calls; optional Command Code Provider API through a local key-isolation router with `deepseek/deepseek-v4.1-flash` (no fast/ultrafast variants)
+- Live verification: real local AgntID runtime 2.0.0 with genuine allow/deny/error execution-flow receipts; see [docs/AGNTID_INTEGRATION.md](docs/AGNTID_INTEGRATION.md) and [docs/SECURITY_FINDING.md](docs/SECURITY_FINDING.md)
 
 ## Quick start
 
@@ -57,6 +58,14 @@ The protected MCP tool server runs separately and must be registered with the Ag
 ```bash
 python -m app.mcp_server
 ```
+
+Optional model router: paste `COMMAND_CODE_API_KEY` into the local `.env`, then start the router from the repository root:
+
+```bash
+uvicorn app.router:app --app-dir apps/api --port 8010
+```
+
+The router generates `.router-proxy-key` (gitignored); the application uses only that proxy key.
 
 ## Screenshots
 

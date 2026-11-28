@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -9,6 +10,7 @@ from typing import Any, Self
 from urllib.parse import urlparse
 
 import agntid
+from fastmcp.exceptions import ToolError
 
 from .config import settings
 from .tools import business
@@ -64,7 +66,55 @@ def _mapping(value: Any) -> dict[str, Any] | None:
         if isinstance(nested, dict):
             return nested
         return structured
+    for block in getattr(value, "content", None) or []:
+        text = block.get("text") if isinstance(block, dict) else getattr(block, "text", None)
+        if not isinstance(text, str) or not text.strip():
+            continue
+        try:
+            parsed = json.loads(text)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        if isinstance(parsed, dict):
+            return parsed
     return None
+
+
+def _flow_info(payload: dict[str, Any] | None) -> dict[str, Any]:
+    flow = payload.get("__agntid_execution_flow") if payload else None
+    return flow if isinstance(flow, dict) else {}
+
+
+def _flow_allowed(flow: dict[str, Any]) -> bool:
+    return _flow_decision(flow) == "allow"
+
+
+def _flow_decision(flow: dict[str, Any]) -> str:
+    outcome = str(flow.get("final_outcome") or flow.get("status") or "").lower()
+    if outcome in {"allow", "allowed", "success", "executed"}:
+        return "allow"
+    if outcome in {"deny", "denied"} or flow.get("denial_step"):
+        return "deny"
+    return "error"
+
+
+def _flow_metadata(flow: dict[str, Any]) -> dict[str, Any]:
+    steps = flow.get("steps") or []
+    return {
+        "decision_source": "agntid-execution-flow",
+        "status": _sanitize(flow.get("status") or "", 80),
+        "final_outcome": _sanitize(flow.get("final_outcome") or "", 80),
+        "terminal_stage": _sanitize(flow.get("terminal_stage") or "", 80),
+        "denial_step": _sanitize(flow.get("denial_step") or "", 80),
+        "correlation_id": _sanitize(flow.get("correlation_id") or "", 120),
+        "steps": [
+            {
+                "step": _sanitize(step.get("step") or "", 80),
+                "status": _sanitize(step.get("status") or "", 80),
+            }
+            for step in steps
+            if isinstance(step, dict)
+        ],
+    }
 
 
 async def check_status() -> RuntimeStatus:
@@ -121,7 +171,7 @@ class AgntIDSession:
     async def __aenter__(self) -> Self:
         if not settings.agntid_enabled:
             raise RuntimeError("AGNTID_ENABLED is false; protected execution is unavailable")
-        with asyncio.timeout(settings.agntid_timeout_seconds):
+        async with asyncio.timeout(settings.agntid_timeout_seconds):
             self.client = agntid.AgntidMCPClient(
                 settings.agntid_mcp_url, access_token=settings.agntid_access_token
             )
@@ -131,7 +181,7 @@ class AgntIDSession:
             user_id=settings.agntid_user_id,
             prompt=self.prompt,
         )
-        with asyncio.timeout(settings.agntid_timeout_seconds):
+        async with asyncio.timeout(settings.agntid_timeout_seconds):
             opened = await agntid.send_task_open_details(
                 self.client,
                 self.provider_task_id,
@@ -147,7 +197,7 @@ class AgntIDSession:
         if self.client is None:
             return
         try:
-            with asyncio.timeout(settings.agntid_timeout_seconds):
+            async with asyncio.timeout(settings.agntid_timeout_seconds):
                 await agntid.send_task_close(self.client, self.provider_task_id)
         except (TimeoutError, ConnectionError, OSError, RuntimeError, ValueError):
             pass
@@ -166,30 +216,57 @@ class AgntIDSession:
             "agntid_task_id": self.provider_task_id,
         }
         try:
-            with asyncio.timeout(settings.agntid_timeout_seconds):
-                raw = await agntid.client.call_tool_async(
-                    self.client, tool_name, call_arguments
+            async with asyncio.timeout(settings.agntid_timeout_seconds):
+                runtime_tool_name = (
+                    f"{settings.agntid_tool_prefix}_{tool_name}"
+                    if settings.agntid_tool_prefix
+                    else tool_name
                 )
+                raw = await agntid.client.call_tool_async(
+                    self.client, runtime_tool_name, call_arguments
+                )
+        except ToolError as exc:
+            return self._denial_result(exc, tool_name, arguments, started)
         except (TimeoutError, ConnectionError, OSError, RuntimeError, ValueError) as exc:
             return self._error_result(_sanitize(exc, 180), tool_name, arguments, started)
 
         payload = _mapping(raw)
-        decision = agntid.parse_decision(payload) if payload is not None else None
+        flow = _flow_info(payload)
+        policy = payload.get("__agntid_policy_decision") if payload else None
+        decision = agntid.parse_decision(payload) if isinstance(policy, dict) else None
         is_error = bool(payload and payload.get("isError"))
-        if is_error or (decision is not None and not decision.allowed):
+        allowed = (
+            decision.allowed
+            if decision is not None
+            else _flow_allowed(flow) if flow else False
+        )
+        if is_error or not allowed:
             denial = agntid.get_last_denial(clear=True) or {}
-            reason = (
-                (decision.reason if decision else "")
-                or str(denial.get("reason") or "")
-                or "Runtime denied the operation."
+            reason = decision.reason if decision is not None else ""
+            if not reason and payload:
+                reason = str(payload.get("__agntid_error") or "")
+            if not reason:
+                reason = str(flow.get("terminal_reason") or "")
+            if not reason:
+                reason = str(denial.get("reason") or "")
+            if not reason:
+                reason = "Runtime denied the operation."
+            provider_metadata = (
+                self._provider_metadata(payload, decision)
+                if decision is not None
+                else _flow_metadata(flow)
+            )
+            decision_label = (
+                "deny" if decision is not None or is_error else _flow_decision(flow)
             )
             return EnforcementResult(
-                decision="deny",
+                decision=decision_label,
                 reason=_sanitize(reason),
                 correlation_id=(decision.correlation_id if decision else "")
+                or str(flow.get("correlation_id") or "")
                 or str(denial.get("correlation_id") or ""),
                 provider_task_id=self.provider_task_id,
-                provider_metadata=self._provider_metadata(payload, decision),
+                provider_metadata=provider_metadata,
                 application_metadata={
                     "tool": tool_name,
                     "resource": _sanitize(arguments.get("resource", "")),
@@ -200,23 +277,33 @@ class AgntIDSession:
             )
 
         clean = agntid.mcp_wrapper.strip_platform_fields(raw)
-        content = clean.get("structuredContent") if isinstance(clean, dict) else None
-        if isinstance(clean, dict) and "result" in clean and isinstance(clean["result"], dict):
-            content = clean["result"]
-        if not isinstance(content, dict):
+        content = clean if isinstance(clean, dict) else None
+        if isinstance(content, dict):
+            structured = content.get("structuredContent")
+            if isinstance(structured, dict):
+                content = structured
+            elif isinstance(content.get("result"), dict):
+                content = content["result"]
+        if not isinstance(content, dict) or not content:
             return self._error_result(
                 "unexpected_runtime_response", tool_name, arguments, started, payload
             )
+        provider_metadata = (
+            self._provider_metadata(payload, decision)
+            if decision is not None
+            else _flow_metadata(flow)
+        )
         return EnforcementResult(
             decision="allow",
             reason=(
                 decision.reason
                 if decision is not None and decision.reason
-                else "Runtime accepted the attributed tool call."
+                else f"Runtime allowed via {flow.get('final_outcome') or 'accepted_tool_call'!s}."
             ),
-            correlation_id=decision.correlation_id if decision else "",
+            correlation_id=(decision.correlation_id if decision else "")
+            or str(flow.get("correlation_id") or ""),
             provider_task_id=self.provider_task_id,
-            provider_metadata=self._provider_metadata(payload, decision),
+            provider_metadata=provider_metadata,
             application_metadata={
                 "tool": tool_name,
                 "resource": _sanitize(arguments.get("resource", "")),
@@ -224,10 +311,63 @@ class AgntIDSession:
                 "evidence": (
                     "explicit_policy_decision"
                     if decision is not None
-                    else "accepted_tool_call"
+                    else "accepted_tool_call_with_execution_flow"
                 ),
             },
             result=content,
+            latency_ms=int((monotonic() - started) * 1000),
+        )
+
+    def _denial_result(
+        self,
+        exc: ToolError,
+        tool_name: str,
+        arguments: dict[str, Any],
+        started: float,
+    ) -> EnforcementResult:
+        message = str(exc)
+        payload: dict[str, Any] | None = None
+        decoder = json.JSONDecoder()
+        start = message.find("{")
+        if start >= 0:
+            try:
+                candidate, _ = decoder.raw_decode(message[start:])
+                if isinstance(candidate, dict):
+                    payload = candidate
+            except (json.JSONDecodeError, ValueError):
+                payload = None
+        flow = payload.get("__agntid_execution_flow") if payload else None
+        flow = flow if isinstance(flow, dict) else {}
+        reason = str(payload.get("__agntid_error") or "") if payload else ""
+        if not reason:
+            reason = str(flow.get("terminal_reason") or "Runtime denied the operation.")
+        steps = flow.get("steps") or []
+        return EnforcementResult(
+            decision="deny",
+            reason=_sanitize(reason),
+            correlation_id=_sanitize(flow.get("correlation_id") or "", 120),
+            provider_task_id=self.provider_task_id,
+            provider_metadata={
+                "decision_source": "agntid-execution-flow",
+                "status": _sanitize(flow.get("status") or "", 80),
+                "final_outcome": _sanitize(flow.get("final_outcome") or "", 80),
+                "terminal_stage": _sanitize(flow.get("terminal_stage") or "", 80),
+                "denial_step": _sanitize(flow.get("denial_step") or "", 80),
+                "steps": [
+                    {
+                        "step": _sanitize(step.get("step") or "", 80),
+                        "status": _sanitize(step.get("status") or "", 80),
+                    }
+                    for step in steps
+                    if isinstance(step, dict)
+                ],
+            },
+            application_metadata={
+                "tool": tool_name,
+                "resource": _sanitize(arguments.get("resource", "")),
+                "app_task_id": self.app_task_id,
+            },
+            result=None,
             latency_ms=int((monotonic() - started) * 1000),
         )
 

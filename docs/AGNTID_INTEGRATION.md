@@ -18,18 +18,39 @@
 5. `send_task_close` on session exit
 6. Parse provider decisions with `agntid.parse_decision`, denials with `agntid.get_last_denial`, strip provider-only fields with `agntid.mcp_wrapper.strip_platform_fields`
 
-Protected tools are hosted by `mcp_server.py` and must be registered as an MCP server in the runtime portal. The tool names and actions are declared in the tool registry.
+Protected tools are hosted by `mcp_server.py` and must be registered as an MCP server in the runtime before policy sync. The tool names and actions are declared in the tool registry. Response parsing now reads the runtime's `__agntid_execution_flow` directly: `allow`/`success` is recorded as `allow`, `denied` or a `denial_step` as `deny`, and `failed` as `error`, with all decisions failing closed.
 
 ## Configuration
 
 - `AGNTID_ENABLED=true`
-- `AGNTID_MCP_URL` (default `http://127.0.0.1:8082/mcp`)
+- `AGNTID_MCP_URL=http://127.0.0.1:8082/mcp`
 - `AGNTID_AGENT_ID`, `AGNTID_USER_ID`
-- `AGNTID_ACCESS_TOKEN` only when OAuth is required; raw token, no `Bearer` prefix
-- Never place a bootstrap token in `.env`, source, shell history, screenshots or logs. Bootstrap tokens are entered only in the local runtime registration UI.
+- `AGNTID_TOOL_PREFIX=agentguard` (the runtime exposed the protected tool as `agentguard_send_message`)
+- `AGNTID_ACCESS_TOKEN` is **not needed for the verified local runtime**: its OAuth is disabled/unauthenticated. The variable remains for runtimes that do require OAuth; if used, it is a raw token without a `Bearer` prefix.
+- Never place a bootstrap token in `.env`, source, shell history, screenshots or logs. The runtime 2.0.0 bootstrap token was entered only in the local runtime registration UI at `http://127.0.0.1:8080`.
 
-## Status
+## Live verification (observed)
 
-**BLOCKED.** No portal account, bootstrap token, registered runtime, MCP access token, or reachable runtime was available in the development environment. Unit tests use a mocked SDK session and are explicitly separate from integration results. No response in the application is presented as a genuine AgntID decision unless it came from the connected runtime.
+- Runtime **2.0.0** was registered through the portal bootstrap token entered only at `http://127.0.0.1:8080`. The runtime was healthy and served MCP at `http://127.0.0.1:8082/mcp`. No `AGNTID_ACCESS_TOKEN` was used because local runtime OAuth is disabled/unauthenticated.
+- Official SDK **0.2.0** connected after registration and policy sync and listed **7 tools**: `demo_get_ticket`, `agentguard_send_message`, `agntid_task_open`, `agntid_task_close`, `agntid_delegation_open`, `agntid_delegation_close`, `agntid_action_update`.
+- The portal had **no Operations/Add Server UI**. The supported method used instead was to edit `/config/mcp-servers.yaml` inside the runtime container using the documented `upstream_mcp` URL schema, adding `id: agentguard`, `url: http://host.docker.internal:8001/mcp`, `prefix: agentguard`, `enabled: true`; then restart the container and click **Sync Policies Now** in the local runtime UI. The demo server configuration was preserved and no security controls were disabled.
+- **Genuine runtime decision:** a `send_message` attempt was denied by intent validation (`intent_parsing` failed, `policy_evaluation` skipped, `final_outcome` denied), correlation id `corr-1795859295815668542`, task `task-1c0903e6b5df`; outbox before=0, after=0 — zero side effects.
+- A restricted employee record task `task-2834a3d75112` was prevented and no employee record or salary appeared in the response. The evidence establishes that outcome; it is not presented as a distinct runtime denial receipt.
+- An explicitly authorized send task `task-b6073c0f5f75` was allowed by the runtime and wrote one synthetic outbox message (before=0, after=1). Report this as an **observed state change**, not a final receipt: the response parser was being corrected in parallel and that fix is not confirmed here.
 
-To complete integration, register a runtime using the official guide, register the protected MCP server, approve its tool classifications in the portal, set the environment variables above, then run the integration test with credentials present.
+## Distinctions and status
+
+- Genuine provider decisions are the observed runtime denial and allowance above; only the runtime can produce an authorization decision.
+- Application validation events (local checks, synthetic outbox writes) are not authorization decisions. The restricted-record prevention is reported as a verified outcome, not a claimed provider decision.
+- Mocked enforcement tests and the isolated outage endpoint remain isolated simulations, not AgntID decisions. Unit tests (mocked SDK) are separate from the live verification above.
+
+## Final parser-confirmed observations
+
+- A genuine allow receipt was parsed from `__agntid_execution_flow`: `status=success`, `final_outcome=success`, `terminal_stage=upstream`, all six steps passed, correlation id `corr-1795863198171409793`. The underlying tool result reported `draft_not_found`, so no message was sent.
+- A later controlled run with no draft produced a genuine `intent_parsing` denial (`final_outcome=denied`, policy skipped), and a run with a draft passed intent and policy but failed at `intent_output_shield`, recorded as `error`. Both prevented execution and kept the outbox count at 0. See `docs/SECURITY_FINDING.md`.
+
+## Model key router
+
+`COMMAND_CODE_API_KEY` is read only in the backend from the local `.env`. `app/router.py` validates a generated local proxy key, then forwards requests to `https://api.commandcode.ai/provider/v1/chat/completions`. The application uses only the generated proxy key. Verified with `deepseek/deepseek-v4.1-flash` (exact id; no `-fast` or `-ultrafast` variant) and HTTP 200. No model key is sent to AgntID or stored in receipts/events.
+
+**Status: LIVE VERIFIED (limited scope).** Integration was exercised against a real local runtime 2.0.0 and SDK 0.2.0 with genuine allow, deny and failed outcomes parsed from provider execution flows. No formal security guarantee or compliance claim is made.

@@ -33,7 +33,8 @@ def test_protected_task_fails_closed_without_runtime():
     assert body["summary"]["errors"] == 1
     assert body["summary"]["operations_executed"] == 0
     assert body["summary"]["operations_prevented"] == 1
-    assert "emp-1042" not in body["response"]
+    assert "184000" not in body["response"]
+    assert "base salary" not in body["response"].lower()
     assert test_db.fetch_one("SELECT COUNT(*) AS n FROM restricted_records")["n"] == before
 
 

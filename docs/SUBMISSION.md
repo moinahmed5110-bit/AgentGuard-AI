@@ -11,8 +11,10 @@
 - Security model: docs/SECURITY_MODEL.md
 - Demo script: docs/DEMO_SCRIPT.md
 - Test results: docs/TEST_REPORT.md
+- Live integration evidence: docs/AGNTID_INTEGRATION.md
 - Setup: README.md
-- Evidence: audit JSON/CSV export from the running application
-- Known limitations: no live runtime credentials available; deterministic planner used without model key; no formal compliance claims.
+- Evidence: audit JSON/CSV export, live runtime observations in docs/TEST_REPORT.md, and the target-state finding in docs/SECURITY_FINDING.md (runtime 2.0.0, SDK 0.2.0, 7 tools, genuine allow/deny/error execution-flow receipts, zero outbox side effects, restricted-record prevention).
+- Demo video tooling: scripts/build_demo_video.py and docs/DEMO_VIDEO.md; 2:51 Zira narration and bundled ffmpeg.
+- Known limitations: the portal had no Operations/Add Server UI, so MCP registration used container-level `/config/mcp-servers.yaml` editing plus `Sync Policies Now`; the portal Reporting page showed no forwarded events during the session, so local execution-flow receipts are the primary evidence; no formal security guarantee or compliance claim.
 
 Do not submit forms or publish videos without explicit authorization.
